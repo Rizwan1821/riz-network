@@ -1,0 +1,7 @@
+[Unit]
+Description=Create and verify a RIZ Network snapshot
+[Service]
+Type=oneshot
+UMask=0077
+ExecStart=%h/riz-network/.venv/bin/python %h/riz-network/scheduled.py --source %h/riz-backup-source --repo %h/.local/share/riz-network/personal/snapshots --key-file %h/.config/riz-network/backup-passphrase
+NoNewPrivileges=true

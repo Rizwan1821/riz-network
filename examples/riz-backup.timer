@@ -1,0 +1,7 @@
+[Unit]
+Description=Daily verified RIZ Network backup
+[Timer]
+OnCalendar=daily
+Persistent=true
+[Install]
+WantedBy=timers.target

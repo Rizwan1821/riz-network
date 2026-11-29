@@ -7,3 +7,8 @@ runtime/
 *.db
 .DS_Store
 Thumbs.db
+*.rzb
+*.key
+*.pem
+backup-passphrase
+.ruff_cache/

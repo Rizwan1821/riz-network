@@ -1,0 +1,7 @@
+# Release notes
+
+## v0.1.0
+
+A compact console polls explicitly listed loopback services, records sampled reachability and host resource readings, and runs an encrypted recovery drill for a small directory. Restoration writes into a new folder and checks the bytes of every restored file.
+
+Designed for at most 500 regular files and 12 MB total. Snapshots are full, in-memory archives. Use a quiescent source for multi-file consistency. The console observes TCP reachability rather than full application semantics. Memory availability uses Linux procfs, and load averages depend on the OS. Energy consumption and always-on availability have not been measured.
