@@ -14,6 +14,8 @@ python run.py probe --inventory examples/services.json --data ./local-ops
 python run.py probe --inventory examples/services.json --data ./local-ops --json
 ```
 
+![Terminal output from a listening endpoint and a reserved port with no listener](screenshots/probe-cli.png)
+
 Each invocation records a sample in the same database the operator console reads. Exit code `0` means all unpaused endpoints sampled in the run accepted a TCP connection, or that there were no unpaused endpoints. Code `1` means at least one unpaused endpoint failed to connect. Code `2` indicates a configuration or storage error. The inventory accepts up to 24 named ports on IPv4 loopback. Give a changed endpoint a new name to keep its previous sample history separate.
 
 ## Inspect or rehearse recovery

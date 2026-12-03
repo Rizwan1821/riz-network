@@ -5,6 +5,7 @@ import os
 import re
 import shutil
 import socket
+import sqlite3
 import threading
 import time
 from datetime import datetime, timezone
@@ -156,38 +157,69 @@ class Network:
     def stop(self):
         self.stopped.set()
 
+    def service_history(self, db):
+        paused = {r[0] for r in db.execute("SELECT name FROM paused")}
+        services = []
+        for name, port in self.services.items():
+            rows = [
+                dict(r)
+                for r in db.execute(
+                    "SELECT at,up,ms FROM probe WHERE service=? ORDER BY id DESC LIMIT 100",
+                    (name,),
+                )
+            ]
+            services.append(
+                dict(
+                    name=name,
+                    port=port,
+                    paused=name in paused,
+                    last=rows[0] if rows else None,
+                    count=len(rows),
+                    samples=rows,
+                    uptime=round(
+                        100 * sum(r["up"] for r in rows) / len(rows), 1
+                    )
+                    if rows
+                    else None,
+                )
+            )
+        return services
+
+    def record_probes(self, db):
+        for name, port in self.services.items():
+            if db.execute(
+                "SELECT 1 FROM paused WHERE name=?", (name,)
+            ).fetchone():
+                continue
+            start = time.monotonic()
+            try:
+                with socket.create_connection(
+                    ("127.0.0.1", port), timeout=0.35
+                ):
+                    up = 1
+            except OSError:
+                up = 0
+            db.execute(
+                "INSERT INTO probe(service,at,up,ms) VALUES(?,?,?,?)",
+                (
+                    name,
+                    timestamp(),
+                    up,
+                    round((time.monotonic() - start) * 1000, 2),
+                ),
+            )
+            db.execute(
+                "DELETE FROM probe WHERE service=? AND id NOT IN(SELECT id FROM probe WHERE service=? ORDER BY id DESC LIMIT 100)",
+                (name, name),
+            )
+
     def action(self, actor, op, b):
         with database(self.db) as db:
             if op == "state":
-                paused = {r[0] for r in db.execute("SELECT name FROM paused")}
-                services = []
-                for name, port in self.services.items():
-                    rows = [
-                        dict(r)
-                        for r in db.execute(
-                            "SELECT at,up,ms FROM probe WHERE service=? ORDER BY id DESC LIMIT 100",
-                            (name,),
-                        )
-                    ]
-                    services.append(
-                        dict(
-                            name=name,
-                            port=port,
-                            paused=name in paused,
-                            last=rows[0] if rows else None,
-                            count=len(rows),
-                            samples=rows,
-                            uptime=round(
-                                100 * sum(r["up"] for r in rows) / len(rows), 1
-                            )
-                            if rows
-                            else None,
-                        )
-                    )
                 return {
                     "role": actor,
                     "metrics": telemetry(self.folder),
-                    "services": services,
+                    "services": self.service_history(db),
                     "containers": container_observations(self.container_state),
                     "ready": bool(self.source and self.password),
                     "snapshots": [
@@ -206,32 +238,7 @@ class Network:
                     ],
                 }
             if op == "probe":
-                for name, port in self.services.items():
-                    if db.execute(
-                        "SELECT 1 FROM paused WHERE name=?", (name,)
-                    ).fetchone():
-                        continue
-                    start = time.monotonic()
-                    try:
-                        with socket.create_connection(
-                            ("127.0.0.1", port), timeout=0.35
-                        ):
-                            up = 1
-                    except OSError:
-                        up = 0
-                    db.execute(
-                        "INSERT INTO probe(service,at,up,ms) VALUES(?,?,?,?)",
-                        (
-                            name,
-                            timestamp(),
-                            up,
-                            round((time.monotonic() - start) * 1000, 2),
-                        ),
-                    )
-                    db.execute(
-                        "DELETE FROM probe WHERE service=? AND id NOT IN(SELECT id FROM probe WHERE service=? ORDER BY id DESC LIMIT 100)",
-                        (name, name),
-                    )
+                self.record_probes(db)
                 return {"ok": True}
             if op in ("toggle", "release"):
                 name = b.get("name")
@@ -292,9 +299,11 @@ def probe_report():
 
         folder = location("riz-network", args.data, args.demo)
         network = Network(folder, args)
-        network.action("operator", "probe", {})
-        services = network.action("operator", "state", {})["services"]
-    except (OSError, ValueError, KeyError, TypeError) as error:
+        with database(network.db) as db:
+            db.execute("BEGIN IMMEDIATE")
+            network.record_probes(db)
+            services = network.service_history(db)
+    except (OSError, ValueError, KeyError, TypeError, sqlite3.Error) as error:
         parser.exit(2, f"Probe configuration or storage error: {error}\n")
 
     if args.json:
