@@ -15,6 +15,7 @@ import {
 } from "./client.js";
 const unit = (x) =>
   x == null ? "Unavailable" : (x / 1073741824).toFixed(1) + " GiB";
+let selected = null;
 async function render() {
   const s = await api("state"),
     m = s.metrics;
@@ -24,44 +25,41 @@ async function render() {
     await render();
     notify(r.note || "Probe history updated.");
   };
+  const tables = s.services.map((service) => {
+    const status = service.paused ? "Paused" : !service.last ? "Unprobed"
+      : service.last.up ? "Reachable" : "Unreachable";
+    const samples = service.samples.slice(0, 20).reverse();
+    const strip = el("div", { class: "samples", "aria-hidden": "true" },
+      samples.map((sample) => el("span", { class: sample.up ? "up" : "down" })));
+    return el("details", { class: "service", open: service.name === selected || null },
+      el("summary", {},
+        el("strong", {}, service.name),
+        el("code", {}, "127.0.0.1:" + service.port),
+        el("span", {}, status),
+        strip),
+      el("div", { class: "service-detail" },
+        service.count
+          ? el("p", {}, service.uptime + "% reachable across " + service.count + " samples")
+          : empty("No samples recorded."),
+        button(service.paused ? "Resume monitoring" : "Pause monitoring", () =>
+          run("toggle", { name: service.name })),
+        service.samples.length ? el("table", {},
+          el("caption", {}, "Connection samples, newest first"),
+          el("thead", {}, el("tr", {}, ["Observed", "Result", "Connect time"].map(
+            (label) => el("th", { scope: "col" }, label)))),
+          el("tbody", {}, service.samples.slice(0, 20).map((sample) =>
+            el("tr", {}, el("td", {}, el("time", { datetime: sample.at }, sample.at)),
+              el("td", {}, sample.up ? "Reachable" : "Unreachable"),
+              el("td", {}, sample.ms.toFixed(2) + " ms"))))) : null));
+  });
+  tables.forEach((table, i) => table.addEventListener("toggle", () => {
+    if (table.open) selected = s.services[i].name;
+    else if (selected === s.services[i].name) selected = null;
+  }));
   const services = section(
-    "Service reachability",
+    "Loopback service inventory",
     button("Run local probes", () => run("probe")),
-    s.services.length
-      ? s.services.map((x) =>
-          el(
-            "article",
-            { class: "row" },
-            el("h3", {}, x.name),
-            el(
-              "p",
-              {},
-              el(
-                "span",
-                { class: "tag" },
-                x.paused
-                  ? "Paused"
-                  : !x.last
-                    ? "Unprobed"
-                    : x.last.up
-                      ? "Reachable"
-                      : "Unreachable",
-              ),
-              "  127.0.0.1:" + x.port,
-            ),
-            el(
-              "p",
-              { class: "muted" },
-              x.count
-                ? x.uptime + "% successful across " + x.count + " probes"
-                : "No observations yet.",
-            ),
-            button(x.paused ? "Resume monitoring" : "Pause monitoring", () =>
-              run("toggle", { name: x.name }),
-            ),
-          ),
-        )
-      : empty("Add services to your local JSON inventory."),
+    s.services.length ? tables : empty("Add services to your local JSON inventory."),
   );
   const snapshots = section(
     "Recovery shelf",
@@ -87,7 +85,7 @@ async function render() {
   $("app").replaceChildren(
     el(
       "div",
-      { class: "cards" },
+      { class: "host-readings" },
       [
         ["Disk free", unit(m.disk_free)],
         ["Available memory", unit(m.memory_free)],
@@ -96,7 +94,7 @@ async function render() {
     ),
     el(
       "div",
-      { class: "grid" },
+      { class: "ops-flow" },
       el(
         "div",
         {},

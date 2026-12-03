@@ -1,45 +1,28 @@
 # RIZ Network
 
-A compact console polls explicitly listed loopback services, records sampled reachability and host resource readings, and runs an encrypted recovery drill for a small directory. Restoration writes into a new folder and checks the bytes of every restored file.
+Check known loopback listeners from a terminal and inspect their sampled reachability in the browser. The recovery workflow creates an encrypted snapshot and verifies every restored file in a new directory.
 
-![RIZ Network running locally with demonstration data](screenshots/desktop.png)
+![Real loopback connect results from a local listener and a reserved port with no listener](screenshots/desktop.png)
 
-## Try the demo
+## Scriptable listener check
 
-Install Python 3.12. Open a terminal in this repository. These PowerShell commands also work in the VS Code terminal.
-
-```powershell
-py -3.12 -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements.lock
-.\.venv\Scripts\python.exe run.py --demo --port 8784
-```
-
-Open the complete local link printed in the terminal. It includes a temporary role credential. The demonstration data stays in a separate folder from personal records.
-
-1. Run local probes and inspect each configured port. Reachability depends on what is running on your machine.
-2. Create an encrypted snapshot and select **Verify**. Select **Restore new copy**. The new directory is under your data folder’s `restored/` directory.
-3. Open the operations log or download the JSON report. A deployment record is a note entered by the operator.
-
-## Personal setup
-
-For personal use create a dedicated source folder and a separate private key file. Run `python run.py --port 8784 --source PATH_TO_SOURCE --key-file PATH_TO_KEY --inventory examples/services.json`. Configure optional read-only container observations with `--container-state FILE`. The input is an array of objects with `name`, `state`, and an ISO `at` timestamp with a UTC offset. Observations older than five minutes are marked stale.
-
-## Implementation and scope
-
-The process makes TCP connections only to 127.0.0.1 and ports from the operator inventory. It keeps the most recent 100 probes per service. Disk and supported OS measurements come from the host. A small-file snapshot stores file digests and bytes in an AES-GCM envelope with a fresh scrypt salt. Both integrity verification and restoration authenticate the whole snapshot first. A restore refuses an existing target and compares written bytes with the per-file digests.
-
-Designed for at most 500 regular files and 12 MB total. Snapshots are full, in-memory archives. Use a quiescent source for multi-file consistency. The console observes TCP reachability rather than full application semantics. Memory availability uses Linux procfs, and load averages depend on the OS. Energy consumption and always-on availability have not been measured.
-
-## Verification
-
-Run the following command inside the virtual environment.
+After installing the locked dependencies inside a Python 3.12 virtual environment, point the probe at an explicitly maintained inventory:
 
 ```sh
-python -m unittest discover -s tests -v
+python -m pip install -r requirements.lock
+python run.py probe --inventory examples/services.json --data ./local-ops
+python run.py probe --inventory examples/services.json --data ./local-ops --json
 ```
 
-A restored file matches its original digest. Tampering, a wrong passphrase and an existing restore destination are rejected.
+Each invocation records a sample in the same database the operator console reads. Exit code `0` means all unpaused endpoints sampled in the run accepted a TCP connection, or that there were no unpaused endpoints. Code `1` means at least one unpaused endpoint failed to connect. Code `2` indicates a configuration or storage error. The inventory accepts up to 24 named ports on IPv4 loopback. Give a changed endpoint a new name to keep its previous sample history separate.
 
-[Linux setup, backup and recovery](docs/deployment.md) · [Security model](SECURITY.md) · [Verification](docs/testing.md) · [Mobile screenshot](screenshots/mobile.png)
+## Inspect or rehearse recovery
 
-Released under the MIT license. Implementation and documentation were developed with AI assistance.
+```sh
+python run.py --data ./local-ops --inventory examples/services.json
+python run.py --demo --port 8784
+```
+
+Use the operator URL printed at startup. Expand a service to inspect timestamps, reachability and connect durations. The strip shows up to 20 recent samples and the retained percentage covers at most 100 samples. A successful TCP connect proves a listener accepted the connection. Application health and uptime between samples require separate checks.
+
+Demo recovery writes a synthetic file. Create a snapshot, verify it and restore a copy. For a personal source, keep the passphrase file outside that source. For scheduled backup and restore procedures, see [deployment](docs/deployment.md). See also [tests](docs/testing.md) and [security boundaries](SECURITY.md).

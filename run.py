@@ -176,6 +176,7 @@ class Network:
                             paused=name in paused,
                             last=rows[0] if rows else None,
                             count=len(rows),
+                            samples=rows,
                             uptime=round(
                                 100 * sum(r["up"] for r in rows) / len(rows), 1
                             )
@@ -274,5 +275,47 @@ class Network:
             return {"name": name, "note": note}
 
 
+def probe_report():
+    """Check only the configured loopback endpoints using the normal store."""
+    import argparse
+
+    parser = argparse.ArgumentParser(prog="run.py probe")
+    parser.add_argument("--inventory", type=Path, required=True)
+    parser.add_argument("--data", type=Path, required=True,
+                        help="New or existing personal data directory")
+    parser.add_argument("--json", action="store_true", help="Write the report as JSON")
+    args = parser.parse_args()
+    args.demo = False
+    args.source = args.key_file = None
+    try:
+        from localapp import location
+
+        folder = location("riz-network", args.data, args.demo)
+        network = Network(folder, args)
+        network.action("operator", "probe", {})
+        services = network.action("operator", "state", {})["services"]
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        parser.exit(2, f"Probe configuration or storage error: {error}\n")
+
+    if args.json:
+        print(json.dumps(services, indent=2))
+    else:
+        print("STATE         LOOPBACK ENDPOINT     LAST CONNECT     SERVICE")
+        for service in services:
+            last = service["last"]
+            state = "paused" if service["paused"] else "open" if last["up"] else "closed"
+            elapsed = "—" if service["paused"] else f"{last['ms']:.2f} ms"
+            endpoint = f"127.0.0.1:{service['port']}"
+            print(f"{state:<13} {endpoint:<21} {elapsed:<16} {service['name']!r}")
+        if not services:
+            print("No configured services.")
+    return int(any(not s["paused"] and not s["last"]["up"] for s in services))
+
+
 if __name__ == "__main__":
+    import sys
+
+    if sys.argv[1:2] == ["probe"]:
+        del sys.argv[1]
+        sys.exit(probe_report())
     serve(Network, "riz-network", configure)

@@ -71,6 +71,23 @@ def database(path):
             yield db
 
 
+def location(name, data, demo):
+    os.umask(0o077)
+    folder = data or Path.home() / ".local" / "share" / name / (
+        "demo" if demo else "personal"
+    )
+    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    marker = folder / "mode.txt"
+    mode = name + ("/demo" if demo else "/personal")
+    try:
+        with marker.open("x", encoding="utf-8") as stream:
+            stream.write(mode)
+    except FileExistsError:
+        if marker.read_text(encoding="utf-8") != mode:
+            raise ValueError("Pick a separate data folder for this mode and product.")
+    return folder
+
+
 def serve(product_class, name, configure=None):
     parser = argparse.ArgumentParser(description=name)
     parser.add_argument("--data", type=Path, help="Private application data folder")
@@ -86,20 +103,8 @@ def serve(product_class, name, configure=None):
     if configure:
         configure(parser)
     args = parser.parse_args()
-    os.umask(0o077)
-    folder = args.data or Path.home() / ".local" / "share" / name / (
-        "demo" if args.demo else "personal"
-    )
-    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
-    marker = folder / "mode.txt"
-    mode = name + ("/demo" if args.demo else "/personal")
     try:
-        with marker.open("x", encoding="utf-8") as stream:
-            stream.write(mode)
-    except FileExistsError:
-        if marker.read_text(encoding="utf-8") != mode:
-            parser.error("Pick a separate data folder for this mode and product.")
-    try:
+        folder = location(name, args.data, args.demo)
         product = product_class(folder, args)
     except (ValueError, OSError) as error:
         parser.exit(2, f"{error}\n")

@@ -9,3 +9,7 @@ The browser sends JSON to the loopback server. The server checks the session and
 ## Engineering trade-off
 
 Designed for at most 500 regular files and 12 MB total. Snapshots are full, in-memory archives. Use a quiescent source for multi-file consistency. The console observes TCP reachability rather than full application semantics. Memory availability uses Linux procfs, and load averages depend on the OS. Energy consumption and always-on availability have not been measured.
+
+## Operator interaction
+
+The terminal entry point and the loopback console share the inventory, mode marker, sample history and pause state. The probe-only command neither starts HTTP nor runs backups. The browser displays per-service samples from the same database.
