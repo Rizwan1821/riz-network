@@ -105,12 +105,36 @@ class Instance:
     name: str = field(default_factory=lambda: "rizapp-" + secrets.token_hex(12))
     network: str = ""
     container: str = ""
+    uncertain: str = ""
+
+    def resolve_pending(self):
+        # Docker can finish a request after its CLI connection is lost.
+        if not self.uncertain:
+            return
+        network = self.uncertain == "network"
+        command = ("network", "ls") if network else ("ps", "-a")
+        template = "{{.ID}} {{.Name}}" if network else "{{.ID}} {{.Names}}"
+        rows = engine(*command, "--no-trunc", "--filter", "label=riz.instance=" + self.name,
+                      "--format", template)
+        identifier = ""
+        if rows:
+            match = re.fullmatch(r"([a-f0-9]{64}) " + re.escape(self.name), rows)
+            if not match:
+                raise Failure("Ambiguous resource inventory. Review the instance label.")
+            identifier = match[1]
+        known = getattr(self, self.uncertain)
+        if identifier and known and known != identifier:
+            raise Failure("Resource identity changed. Review the instance label.")
+        setattr(self, self.uncertain, identifier)
+        self.uncertain = ""
 
     def create(self):
         image = self.release.image
         if engine("image", "inspect", "--format", "{{json .Config.Volumes}}", image) not in ("null", "{}"):
             raise Failure("Images declaring volumes are unsupported.")
+        self.uncertain = "network"
         self.network = engine("network", "create", "--internal", "--label", "riz.instance=" + self.name, self.name)
+        self.uncertain = "container"
         self.container = engine(
             "create", "--pull=never", "--name", self.name, "--label", "riz.instance=" + self.name,
             "--network", self.name, "--restart=no", "--read-only", "--cap-drop=ALL",
@@ -120,17 +144,23 @@ class Instance:
             "--tmpfs", "/tmp:rw,nosuid,nodev,noexec,size=16m,mode=1777",
             "--env-file", "/dev/stdin", image, data=self.release.environment,
         )
+        self.uncertain = ""
         engine("start", self.container)
         ip = engine("inspect", "--format", "{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}", self.container)
         self.address = endpoint(ip, self.release.port)
 
     def remove(self):
+        self.resolve_pending()
         if self.container:
+            self.uncertain = "container"
             engine("rm", "-f", self.container)
             self.container = ""
+            self.uncertain = ""
         if self.network:
+            self.uncertain = "network"
             engine("network", "rm", self.network)
             self.network = ""
+            self.uncertain = ""
 
 
 def ready(address, port):
@@ -297,10 +327,15 @@ class Supervisor:
         self.log.record("deployed", candidate.name)
         self.discard(stale)
 
+    def retry_cleanup(self):
+        pending, self.pending = self.pending, []
+        for item in pending:
+            self.discard(item)
+
     def stop(self):
         self.proxy.stop()
-        pending, self.pending = self.pending, []
-        for item in [self.active, self.previous, *pending]:
+        self.retry_cleanup()
+        for item in [self.active, self.previous]:
             if item:
                 self.log.record("stop", item.name)
                 self.discard(item)
@@ -322,6 +357,8 @@ class Supervisor:
         elif action == "rollback" and self.previous:
             self.switch(self.previous)
             self.log.record("rollback", self.active.name)
+        elif action == "cleanup":
+            self.retry_cleanup()
         elif action in ("stop", "remove"):
             self.stop()
         elif action != "status":
@@ -349,7 +386,7 @@ def main():
             if not args.control:
                 return
             signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
-            print("preview start deploy restart rollback status logs stop remove quit", flush=True)
+            print("preview start deploy restart rollback status logs cleanup stop remove quit", flush=True)
             for line in sys.stdin:
                 action = line.strip()
                 if action == "quit":

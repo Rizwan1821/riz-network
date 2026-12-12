@@ -32,10 +32,13 @@ The first command validates and summarizes the manifest without starting Docker 
 | restart | Replace the active instance using its in-memory release definition. |
 | rollback | Recheck the previous running instance and switch back. |
 | logs | Return up to 200 recent events and request outcomes. |
+| cleanup | Retry only failed cleanup. Keep the live and rollback instances running. |
 | stop or remove | Stop the proxy first. Remove the managed containers and networks. Retry outstanding cleanup. |
 | quit | Shut down and exit. EOF and Ctrl+C also trigger cleanup. |
 
 Cutover restarts the dedicated proxy and can interrupt connections. A candidate failure before cutover leaves the old instance active. If the new proxy fails, the supervisor attempts to restart the old configuration. Check status after a failure. Rollback keeps one earlier container running, so both versions can perform work. Avoid background workers, irreversible migrations or shared writable state. Allow capacity for three instances during a replacement. Keep the previous manifest and immutable image for restart after a crash.
+
+If Docker loses a create or remove reply, the live supervisor reconciles the exact generated name and ownership label. Only one matching full ID is accepted. A conflicting result keeps cleanup pending and blocks deployment. Review the resources on the host before retrying with `cleanup`. An empty lookup cannot rule out a late daemon operation.
 
 A daemon outage or forced termination may leave resources. Record the instance names printed by status. Review exact matching `riz.instance` labels in Docker before manual cleanup. Never prune the whole daemon. No persistent service, public route or external provider is configured. The console's existing HTTP inventory can check the local port and /health independently.
 
