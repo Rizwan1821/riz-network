@@ -33,6 +33,17 @@ All connections go to 127.0.0.1. HTTPS requires a certificate valid for localhos
 
 The last 100 samples per check determine failure streaks. Alerts appear in the command output and when the dashboard loads or refreshes. There is no external delivery. Pausing preserves history and suppresses alerts. See [deployment](docs/deployment.md) for limits and upgrade steps.
 
+## Host a static build locally
+
+Use a dedicated directory containing only reviewed public assets. Add a UTF-8 file named `site.json` there listing the files to serve, for example `["index.html","app.css","app.js"]`. Use external scripts and stylesheets. Run the host separately from the private management console.
+
+```sh
+python host.py --root ./public --port 8080
+python host.py --root ./public --port 8080 --control
+```
+
+The first command validates the build without opening a listener. The second waits for a terminal command. Type `start` and visit **http://127.0.0.1:8080/**. After editing your build, type `preview`, then `deploy`. Check the build digest and page. Type `rollback` to restore the previous in-memory build or `quit` to remove the listener. [Controls and limits](docs/deployment.md#static-host)
+
 ## Inspect or rehearse recovery
 
 ```sh

@@ -47,3 +47,24 @@ Use a regular UTF-8 inventory file up to 64 KiB, with at most 24 entries. The on
 The service inventory is supplied at launch. The browser cannot choose a destination. Checks run sequentially with a 350 ms connect timeout, a one-second HTTP deadline and an 8 KiB header limit. Only the status line and complete header boundary are checked. No proxy, redirect, custom credentials or request body is used. Choose a fast, side-effect-free local readiness endpoint. Response headers and content are discarded. The per-sample expiry in JSON is Unix time in seconds for a verified certificate. HTTPS uses localhost as the TLS name and HTTP host, with no remote DNS lookup for the connection.
 
 Stop the console before upgrade and copy its private data directory. The first launch adds a details table and an index. Existing TCP history remains keyed by service name. HTTP histories include protocol, port and path in the key, so route changes leave prior samples separate. To roll back, restore the earlier inventory and run the previous version against the saved copy. A pause applies to the service name across protocols. Changing a threshold re-evaluates retained samples.
+
+## Static host
+
+Use Python 3.12 and an ordinary unprivileged account. Run the host and management console under separate OS users for isolation. Keep build output stable and read-only to the hosting account while staging. The operator owns the manifest. Keep source trees, secrets, uploaded code, workspaces and the console data directory outside the build directory.
+
+The terminal initially stages the listed assets without binding a port. An invalid manifest fails before startup. A port conflict leaves the other process untouched. No system service, firewall rule, reverse proxy or public endpoint is created.
+
+| Command | Result |
+|---|---|
+| start | Bind 127.0.0.1 on the selected unprivileged port and serve the staged files. |
+| status | Show the active digest, size, port, running state, rollback availability and HTTP status counts. |
+| preview | Read the current manifest and files and compute a proposed digest without activating it. |
+| deploy | Re-read the complete build. A successful validation swaps the in-memory snapshot and keeps one previous copy. A failed read preserves both copies. |
+| rollback | Restore the previous successful snapshot once. Files on disk remain unchanged. |
+| stop | Disconnect clients and release the listener. Keep staged data in this process. |
+| restart | Stop and bind again with the same snapshot. If the port is unavailable the host stays stopped. |
+| quit | Stop serving and discard both snapshots. EOF and Ctrl+C also stop the host. |
+
+The manifest is a JSON list up to 64 KiB. List up to 256 files and 8 MiB total. Include a nonempty index.html. Use relative, slash-separated ASCII names up to 192 characters. Supported types are HTML, CSS, JS, ICO, PNG, JPG, JPEG, WebP and WOFF2. Hidden files, hard links, symbolic links, junctions, path traversal and unsupported types are rejected. Each digest covers ordered names and file hashes. Compare the deployed digest with the preview when files may have changed. Keep a separate on-disk copy of a known working build for recovery across process exits.
+
+Point an HTTP inventory check at / on the same port to observe status. The console cannot issue host commands. The host prints action summaries to the terminal and counts responses without recording URLs, cookies or headers. Redirect output to a private file for a session log. No persistent deployment history is created by the host itself.
