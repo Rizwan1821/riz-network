@@ -19,6 +19,26 @@ MAX_BYTES = 12_000_000
 MAX_FILES = 500
 
 
+def read_passphrase(path, source):
+    """Check the secret before opening it, then verify the opened file itself."""
+    if source and path.resolve().is_relative_to(source.resolve()):
+        raise ValueError("Keep the recovery secret outside the source.")
+    if path.is_symlink() or not path.is_file():
+        raise ValueError("Use a regular, unlinked recovery key file.")
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+    with os.fdopen(os.open(path, flags), "r") as stream:
+        info = os.fstat(stream.fileno())
+        if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_size > 65536:
+            raise ValueError("Use a single private recovery key file up to 64 KiB.")
+        try:
+            value = stream.read(65537)
+        except UnicodeError:
+            raise ValueError("Check the recovery key file encoding.") from None
+    if len(value) > 65536 or len(value.rstrip("\r\n")) < 12:
+        raise ValueError("Check the recovery passphrase length.")
+    return value.rstrip("\r\n")
+
+
 def key(password, salt):
     if len(password) < 12:
         raise ValueError("Use a backup passphrase of at least twelve characters.")
@@ -42,7 +62,7 @@ def relative(name):
 
 
 def snapshot(source, repo, password):
-    if source.is_symlink() or not source.is_dir():
+    if source.is_symlink() or source.is_junction() or not source.is_dir():
         raise ValueError("Choose a regular source directory.")
     source = source.resolve()
     repo = repo.resolve()
@@ -53,7 +73,7 @@ def snapshot(source, repo, password):
     for parent, dirs, names in os.walk(
         source, followlinks=False, onerror=lambda error: _raise(error)
     ):
-        if any((Path(parent) / d).is_symlink() for d in dirs):
+        if any((Path(parent) / d).is_symlink() or (Path(parent) / d).is_junction() for d in dirs):
             raise ValueError("Source contains a directory link.")
         for name in sorted(names):
             p = Path(parent) / name
@@ -69,8 +89,9 @@ def snapshot(source, repo, password):
                 | getattr(os, "O_NONBLOCK", 0),
             )
             with os.fdopen(fd, "rb") as f:
-                if not stat.S_ISREG(os.fstat(f.fileno()).st_mode):
-                    raise ValueError("Expected a regular file.")
+                info = os.fstat(f.fileno())
+                if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+                    raise ValueError("Expected a regular file with a single link.")
                 raw = f.read(MAX_BYTES - total + 1)
             total += len(raw)
             if total > MAX_BYTES:

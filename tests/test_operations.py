@@ -108,3 +108,36 @@ class Operations(unittest.TestCase):
         self.assertRaises(ValueError, Network, self.root, args)
         args.source, args.demo = None, True
         self.assertRaises(ValueError, Network, self.root, args)
+
+    def test_linked_secret_rejected_before_and_after_launch(self):
+        source = self.root / "source"
+        source.mkdir()
+        secret = self.root / "key"
+        secret.write_text(secrets.token_urlsafe(32))
+        args = SimpleNamespace(demo=False, key_file=secret, source=source, inventory=None)
+        app = Network(self.root, args)
+        alias = source / "alias"
+        alias.hardlink_to(secret)
+        self.assertRaises(ValueError, Network, self.root, args)
+        self.assertRaises(ValueError, app.action, "operator", "backup", {})
+        self.assertFalse(app.repo.exists())
+        alias.unlink()
+        alias = self.root / "link"
+        alias.symlink_to(secret)
+        args.key_file = alias
+        self.assertRaises(ValueError, Network, self.root, args)
+        args.key_file = secret
+        for bad in ("short", "x" * 65537):
+            secret.write_text(bad)
+            self.assertRaises(ValueError, Network, self.root, args)
+
+    def test_scheduler_rejects_source_secret_without_echo(self):
+        from contextlib import redirect_stderr
+        secret = self.root / "private"
+        secret.write_text(secrets.token_urlsafe(24))
+        cmd = ["scheduled.py", "--source", str(self.root), "--repo", str(self.root / "repo"),
+               "--key-file", str(secret)]
+        with patch.object(sys, "argv", cmd), redirect_stderr(io.StringIO()) as errors:
+            self.assertRaises(SystemExit, scheduled.main)
+        self.assertIn("outside the source", errors.getvalue())
+        self.assertNotIn(secret.read_text(), errors.getvalue())

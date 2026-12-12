@@ -11,7 +11,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from health import Check, definition, measure
-from backup import recover, snapshot
+from backup import read_passphrase, recover, snapshot
 from localapp import database, serve, text, timestamp
 
 
@@ -91,20 +91,12 @@ class Network:
         self.db = folder / "operations.sqlite"
         self.repo = folder / "snapshots"
         self.source = args.source
-        self.password = (
-            args.key_file.read_text().rstrip("\r\n") if args.key_file else ""
-        )
+        self.password = ""
         self.interval = getattr(args, "interval", 0)
         if self.interval and not 15 <= self.interval <= 3600:
             raise ValueError("Use an interval of 15–3600 seconds.")
         self.stopped = threading.Event()
         self.container_state = getattr(args, "container_state", None)
-        if (
-            self.source
-            and args.key_file
-            and args.key_file.resolve().is_relative_to(self.source.resolve())
-        ):
-            raise ValueError("Keep the recovery secret outside the source.")
         if args.demo:
             if args.source or args.key_file:
                 raise ValueError(
@@ -115,7 +107,9 @@ class Network:
             fixture = self.source / "service.conf"
             if not args.source and not fixture.exists():
                 fixture.write_text("mode=training\n", encoding="utf-8")
-            self.password = self.password or "Public demo recovery passphrase"
+            self.password = "Public demo recovery passphrase"
+        elif args.key_file:
+            self.password = read_passphrase(args.key_file, self.source)
         if args.inventory and (args.inventory.is_symlink() or not args.inventory.is_file()
                                or args.inventory.stat().st_size > 65536):
             raise ValueError("Use a regular service inventory of at most 64 KiB.")

@@ -14,7 +14,7 @@ On Windows, use the equivalent commands in the README. Select the extracted repo
 
 ## Configuration
 
-For personal use create a dedicated source folder and a separate private key file. Run `python run.py --port 8784 --source PATH_TO_SOURCE --key-file PATH_TO_KEY --inventory examples/services.json`. Configure optional read-only container observations with `--container-state FILE`. The input is an array of objects with `name`, `state`, and an ISO `at` timestamp with a UTC offset. Observations older than five minutes are marked stale.
+For personal use create a dedicated source folder and a separate private key file with a single link, at most 64 KiB and at least 12 passphrase characters. Run `python run.py --port 8784 --source PATH_TO_SOURCE --key-file PATH_TO_KEY --inventory examples/services.json`. Configure optional read-only container observations with `--container-state FILE`. The input is an array of objects with `name`, `state`, and an ISO `at` timestamp with a UTC offset. Observations older than five minutes are marked stale.
 
 The default store is under `~/.local/share/riz-network/demo` or `~/.local/share/riz-network/personal`. Pass `--data PATH` to choose another private directory. A mode marker prevents accidental opening of a demo store as a personal store. A different port can be supplied at startup. A stable port is preferable for browser persistence.
 

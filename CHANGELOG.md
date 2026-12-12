@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+Both backup launchers validate recovery key files before use. Replace any linked source entries with independent regular copies in a separate staging folder before taking a snapshot. Keep the recovery secret outside that folder.
+
 Added a separate foreground host for allowlisted static builds on IPv4 loopback. The terminal supports build preview, deploy, rollback and service lifecycle controls.
 
 Added opt-in HTTP and HTTPS readiness, certificate renewal warnings and consecutive-failure alerts in the terminal and console. Existing TCP entries and samples remain readable. New checks store the result and optional certificate expiry in a separate table. Removed unused generic form helpers from the private desktop transport. AI-assisted implementation and regression tests.
