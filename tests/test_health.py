@@ -115,6 +115,18 @@ class Health(unittest.TestCase):
             self.assertEqual(state["alerts"], ["TLS certificate renewal due"])
             self.assertFalse(self.sample(self.app(check="https", warn_days=1))["alerts"])
 
+    def test_handshake_has_a_separate_deadline_and_validates_localhost(self):
+        with patch("health.socket.create_connection") as connect, patch("health.ssl.create_default_context") as factory:
+            connection = connect.return_value.__enter__.return_value
+            def verify(sock, server_hostname):
+                self.assertIs(sock, connection)
+                self.assertEqual(server_hostname, "localhost")
+                sock.settimeout.assert_called_once_with(3.0)
+                raise ssl.SSLCertVerificationError()
+            factory.return_value.wrap_socket.side_effect = verify
+            self.assertEqual(measure(8443, Check("https")), (False, "untrusted or invalid certificate", None))
+            connect.assert_called_once_with(("127.0.0.1", 8443), timeout=0.35)
+
     def test_invalid_configuration_before_network_access(self):
         base = dict(name="test", port=9000, check="http")
         bad = [dict(path=p) for p in ["https://example.test", "//host", "/../a", "/x?key", "/a%2fb",

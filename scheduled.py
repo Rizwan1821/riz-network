@@ -4,7 +4,7 @@ import argparse
 import os
 from pathlib import Path
 
-from backup import recover, snapshot
+from backup import read_passphrase, recover, snapshot
 
 
 def main():
@@ -13,9 +13,10 @@ def main():
         parser.add_argument("--" + flag, type=Path, required=True)
     a = parser.parse_args()
     os.umask(0o077)
-    password = a.key_file.read_text().rstrip("\r\n")
-    if a.key_file.resolve().is_relative_to(a.source.resolve()):
-        parser.error("Keep the recovery secret outside the source.")
+    try:
+        password = read_passphrase(a.key_file, a.source)
+    except (OSError, ValueError) as error:
+        parser.error(str(error))
     result = snapshot(a.source, a.repo, password)
     recover(a.repo / result["name"], password)
     print(f"Verified {result['name']} ({result['files']} files)")

@@ -80,16 +80,17 @@ def measure(port, check):
     expires = None
     try:
         context = ssl.create_default_context() if check.kind == "https" else None
-        deadline = time.monotonic() + 1
         with socket.create_connection((LOOPBACK, port), timeout=0.35) as connection:
             if check.kind == "tcp":
                 return True, "connected", None
             if context:
+                # Connection establishment and certificate verification have separate budgets.
+                connection.settimeout(3.0)
                 with context.wrap_socket(connection, server_hostname="localhost") as stream:
                     expires = int(ssl.cert_time_to_seconds(stream.getpeercert()["notAfter"]))
-                    code = http_status(stream, f"localhost:{port}", check.path, deadline)
+                    code = http_status(stream, f"localhost:{port}", check.path, time.monotonic() + 1)
             else:
-                code = http_status(connection, f"{LOOPBACK}:{port}", check.path, deadline)
+                code = http_status(connection, f"{LOOPBACK}:{port}", check.path, time.monotonic() + 1)
         if code is None:
             return False, "invalid response", expires
         return 200 <= code < 300, f"HTTP {code}", expires
