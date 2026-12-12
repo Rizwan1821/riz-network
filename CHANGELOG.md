@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+Added a Linux terminal supervisor for prebuilt application images, health-gated proxy cutover, bounded runtime logs and one running fallback. Docker and Nginx are optional host requirements for this mode. AI-assisted implementation.
+
 Added an opt-in terminal check for an expected set of addresses using the local resolver.
 
 Both backup launchers validate recovery key files before use. Replace any linked source entries with independent regular copies in a separate staging folder before taking a snapshot. Keep the recovery secret outside that folder.
