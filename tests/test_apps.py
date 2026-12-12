@@ -99,11 +99,37 @@ class Apps(unittest.TestCase):
             listener.listen()
             self.assertRaises(OSError, self.cmd, "start")
             engine.assert_not_called()
-        with patch("apps.engine", side_effect=["null", "net", apps.Failure(), apps.Failure(), ""]):
+        with patch("apps.engine", side_effect=["null", "net", apps.Failure(), apps.Failure(), "", ""]):
             self.assertRaises(apps.Failure, self.cmd, "deploy")
             self.assertTrue(self.cmd("status")["cleanup"])
             self.assertRaises(apps.Failure, self.cmd, "deploy")
             self.assertFalse(self.cmd("remove")["cleanup"])
+
+    def test_ambiguous_cleanup_preserves_active_and_previous(self):
+        item = apps.Instance(apps.Release.read(self.path), uncertain="container")
+        current, previous = [apps.Instance(item.release) for _ in range(2)]
+        self.app.active, self.app.previous = current, previous
+        self.app.pending.append(item)
+        cid = "a" * 64
+        row = cid + " " + item.name
+        for invalid in [cid + " wrong-name", row + "\n" + row, "short " + item.name]:
+            with patch("apps.engine", return_value=invalid) as run:
+                self.assertEqual(self.cmd("cleanup")["cleanup"], [item.name])
+                self.assertEqual(run.call_count, 1)
+                self.assertIn("label=riz.instance=" + item.name, run.call_args.args)
+        with patch("apps.engine", side_effect=[row, ""]) as run:
+            result = self.cmd("cleanup")
+            self.assertEqual(run.call_args.args, ("rm", "-f", cid))
+            self.assertEqual(result["cleanup"], [])
+            self.assertEqual((result["active"], result["previous"]), (current.name, previous.name))
+
+    def test_lost_removal_response_checks_full_identifier(self):
+        item = apps.Instance(apps.Release.read(self.path), network="a" * 64)
+        with patch("apps.engine", side_effect=[apps.Failure(), "b" * 64 + " " + item.name, ""]) as run:
+            self.app.discard(item)
+            self.assertEqual(self.cmd("cleanup")["cleanup"], [item.name])
+            self.assertEqual(self.cmd("cleanup")["cleanup"], [])
+            self.assertEqual(run.call_count, 3)
 
     def test_failed_activation_restores_previous(self):
         current = apps.Instance(apps.Release.read(self.path))
@@ -186,6 +212,22 @@ class Apps(unittest.TestCase):
             self.assertEqual(list(net["Containers"]), [cid])
         subprocess.run(["node", "tests/fixtures/browser.mjs", str(self.app.port)],
                        check=True, timeout=30)
+        # Drop the response only after the real Docker daemon created the resource.
+        real_engine = apps.engine
+        for operation in (("network", "create"), ("create",)):
+            created = []
+            def lose_reply(*args, **kwargs):
+                result = real_engine(*args, **kwargs)
+                if args[:len(operation)] == operation:
+                    created.append(args[args.index("--label") + 1].split("=", 1)[1])
+                    raise apps.Failure("Simulated transport interruption")
+                return result
+            with patch("apps.engine", side_effect=lose_reply):
+                self.assertRaises(apps.Failure, self.cmd, "deploy")
+            self.assertEqual(len(created), 1)
+            names.extend(created)
+            self.assertEqual(self.cmd("status")["cleanup"], [])
+            check_response("node")
         self.write(image=os.environ["NODE_ID"], environment={"APP_KIND": "unhealthy"})
         self.assertRaises(apps.Failure, self.cmd, "deploy")
         check_response("node")
