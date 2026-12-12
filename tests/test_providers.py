@@ -90,3 +90,56 @@ class Providers(unittest.TestCase):
         with patch.object(sys, "argv", ["providers.py"]), contextlib.redirect_stdout(io.StringIO()) as out:
             self.assertEqual(p.main(), 0)
             self.assertEqual(json.loads(out.getvalue())["provider"], "standalone")
+
+    def test_unsupported_command_does_not_read_inventory(self):
+        with patch("providers.shutil.which", return_value=None):
+            self.assertEqual(p.report("tailscale", True)["inspection"], "blocked")
+        for provider, version, help_text in [
+            ("headscale", '{"version":"v0.29.8"}', "headscale nodes list-routes [flags]\n--output json"),
+            ("tailscale", '{"majorMinorPatch":"1.106.5"}', "tailscale status [--json-line]"),
+        ]:
+            with patch("providers.shutil.which", return_value="/bin/stub"), patch(
+                "providers.invoke", side_effect=[version] + [help_text] * 4
+            ) as invoke:
+                report = p.report(provider, True)
+                self.assertFalse(report["available"])
+                self.assertEqual(report["inspection"], "blocked")
+                self.assertTrue(all(c.args[-1] == "--help" for c in invoke.call_args_list[1:]))
+
+    @unittest.skipUnless(sys.platform.startswith("linux"), "POSIX history storage")
+    def test_history_is_minimized_bounded_and_private(self):
+        from pathlib import Path
+        import tempfile
+        import provider_history
+        with tempfile.TemporaryDirectory() as folder:
+            directory = Path(folder)
+            with patch.object(provider_history, "LIMIT", 3):
+                for i in range(5):
+                    p.history(directory, dict(at=str(i), provider="headscale", available=True,
+                                              inspection="blocked", observed={"name": "hidden-device"},
+                                              reason="hidden-reason"))
+                rows = p.history(directory)
+                self.assertEqual([r["at"] for r in rows], ["4", "3", "2"])
+                path = directory / "provider-checks.sqlite3"
+                self.assertNotIn(b"hidden", path.read_bytes())
+                self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+                alias = directory / "alias"
+                alias.hardlink_to(path)
+                self.assertRaises(ValueError, p.history, directory)
+                alias.unlink()
+                directory.chmod(0o755)
+                self.assertRaises(ValueError, p.history, directory)
+
+    @unittest.skipUnless(sys.platform.startswith("linux"), "POSIX history storage")
+    def test_history_cli_does_not_probe(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as folder, contextlib.redirect_stdout(io.StringIO()) as out:
+            argv = ["providers.py", "--audit-dir", folder]
+            with patch.object(sys, "argv", argv + ["headscale", "--inspect"]), patch(
+                "providers.shutil.which", return_value=None
+            ):
+                self.assertEqual(p.main(), 1)
+            with patch.object(sys, "argv", argv + ["--history"]), patch("providers.report") as probe:
+                self.assertEqual(p.main(), 0)
+                probe.assert_not_called()
+                self.assertEqual(json.loads(out.getvalue().splitlines()[-1])[0]["inspection"], "blocked")
