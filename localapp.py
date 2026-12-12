@@ -1,8 +1,6 @@
 """Small, loopback-only HTTP transport for one trusted desktop."""
 
 import argparse
-import base64
-import binascii
 import hmac
 import json
 import mimetypes
@@ -12,7 +10,7 @@ import secrets
 import sqlite3
 import threading
 from contextlib import closing, contextmanager
-from datetime import date, datetime, timezone
+from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -34,31 +32,6 @@ def text(value, label="Text", limit=200, required=True):
     ):
         raise ValueError(f"{label} must be text up to {limit} characters.")
     return value.strip()
-
-
-def choice(value, options):
-    if value not in options:
-        raise ValueError("Choose an available option.")
-    return value
-
-
-def iso_day(value):
-    return date.fromisoformat(text(value, "Date", 10)).isoformat()
-
-
-def decode_file(value, max_bytes=5_000_000):
-    try:
-        out = base64.b64decode(value, validate=True)
-    except (TypeError, ValueError, binascii.Error) as error:
-        raise ValueError("Invalid file encoding.") from error
-    if not 0 < len(out) <= max_bytes:
-        raise ValueError("The file is empty or exceeds the size limit.")
-    return out
-
-
-def require(actor, *roles):
-    if actor not in roles:
-        raise PermissionError("This action requires a different role.")
 
 
 @contextmanager

@@ -1,5 +1,9 @@
 # Release notes
 
+## Unreleased
+
+Added opt-in HTTP and HTTPS readiness, certificate renewal warnings and consecutive-failure alerts in the terminal and console. Existing TCP entries and samples remain readable. New checks store the result and optional certificate expiry in a separate table. Removed unused generic form helpers from the private desktop transport. AI-assisted implementation and regression tests.
+
 ## v0.1.0
 
 A compact console polls explicitly listed loopback services, records sampled reachability and host resource readings, and runs an encrypted recovery drill for a small directory. Restoration writes into a new folder and checks the bytes of every restored file.

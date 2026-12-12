@@ -341,3 +341,5 @@ html[lang="te"] #role[data-mode="demo"]::before {
   .service summary { grid-template-columns: 1fr 1fr; }
   .host-readings { gap: .75rem; }
 }
+.service, .service summary > *, .service-detail code { min-width: 0; overflow-wrap: anywhere; }
+.service-detail [role="status"] { font-weight: 700; border-left: .25rem solid currentColor; padding-left: .65rem; }

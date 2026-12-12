@@ -27,29 +27,35 @@ async function render() {
   };
   const tables = s.services.map((service) => {
     const status = service.paused ? "Paused" : !service.last ? "Unprobed"
-      : service.last.up ? "Reachable" : "Unreachable";
+      : service.alerts.length ? "Alert"
+      : service.last.up ? "Passed" : "Failed";
     const samples = service.samples.slice(0, 20).reverse();
     const strip = el("div", { class: "samples", "aria-hidden": "true" },
       samples.map((sample) => el("span", { class: sample.up ? "up" : "down" })));
     return el("details", { class: "service", open: service.name === selected || null },
       el("summary", {},
         el("strong", {}, service.name),
-        el("code", {}, "127.0.0.1:" + service.port),
+        el("code", {}, service.check.toUpperCase() + " 127.0.0.1:" + service.port),
         el("span", {}, status),
         strip),
       el("div", { class: "service-detail" },
+        service.alerts.map((alert) => el("p", { role: "status" }, alert)),
+        service.path ? el("p", {}, "HEAD ", el("code", {}, service.path)) : null,
+        service.last?.expires
+          ? el("p", {}, "Certificate expires " + new Date(service.last.expires * 1000).toISOString())
+          : null,
         service.count
-          ? el("p", {}, service.uptime + "% reachable across " + service.count + " samples")
+          ? el("p", {}, service.uptime + "% passed across " + service.count + " samples")
           : empty("No samples recorded."),
         button(service.paused ? "Resume monitoring" : "Pause monitoring", () =>
           run("toggle", { name: service.name })),
         service.samples.length ? el("table", {},
-          el("caption", {}, "Connection samples, newest first"),
-          el("thead", {}, el("tr", {}, ["Observed", "Result", "Connect time"].map(
+          el("caption", {}, "Check results, newest first"),
+          el("thead", {}, el("tr", {}, ["Observed", "Result", "Duration"].map(
             (label) => el("th", { scope: "col" }, label)))),
           el("tbody", {}, service.samples.slice(0, 20).map((sample) =>
             el("tr", {}, el("td", {}, el("time", { datetime: sample.at }, sample.at)),
-              el("td", {}, sample.up ? "Reachable" : "Unreachable"),
+              el("td", {}, sample.result || (sample.up ? "Reachable" : "Unreachable")),
               el("td", {}, sample.ms.toFixed(2) + " ms"))))) : null));
   });
   tables.forEach((table, i) => table.addEventListener("toggle", () => {

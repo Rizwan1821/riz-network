@@ -4,13 +4,13 @@ import json
 import os
 import re
 import shutil
-import socket
 import sqlite3
 import threading
 import time
 from datetime import datetime, timezone
 from pathlib import Path
 
+from health import Check, definition, measure
 from backup import recover, snapshot
 from localapp import database, serve, text, timestamp
 
@@ -116,8 +116,11 @@ class Network:
             if not args.source and not fixture.exists():
                 fixture.write_text("mode=training\n", encoding="utf-8")
             self.password = self.password or "Public demo recovery passphrase"
+        if args.inventory and (args.inventory.is_symlink() or not args.inventory.is_file()
+                               or args.inventory.stat().st_size > 65536):
+            raise ValueError("Use a regular service inventory of at most 64 KiB.")
         data = (
-            json.loads(args.inventory.read_text())
+            json.loads(args.inventory.read_text(encoding="utf-8"))
             if args.inventory
             else (
                 [
@@ -131,14 +134,19 @@ class Network:
         if not isinstance(data, list) or len(data) > 24:
             raise ValueError("Use up to 24 local services.")
         self.services = {}
+        self.checks = {}
         for item in data:
-            name = text(item["name"], "Service name", 64)
-            port = int(item["port"])
-            if name in self.services or not 1 <= port <= 65535:
-                raise ValueError("Invalid or duplicate service.")
+            name, port, check = definition(item)
+            if name in self.services:
+                raise ValueError("Duplicate service.")
             self.services[name] = port
+            self.checks[name] = check
         with database(self.db) as db:
             db.executescript("""CREATE TABLE IF NOT EXISTS probe(id INTEGER PRIMARY KEY,service TEXT,at TEXT,up INTEGER,ms REAL);
+            CREATE TABLE IF NOT EXISTS probe_detail(
+                sample INTEGER PRIMARY KEY REFERENCES probe(id) ON DELETE CASCADE,
+                result TEXT NOT NULL, expires INTEGER);
+            CREATE INDEX IF NOT EXISTS recent_probe ON probe(service,id);
             CREATE TABLE IF NOT EXISTS history(id INTEGER PRIMARY KEY,at TEXT,item TEXT,note TEXT);
             CREATE TABLE IF NOT EXISTS paused(name TEXT PRIMARY KEY);""")
 
@@ -149,7 +157,7 @@ class Network:
                 while not self.stopped.wait(self.interval):
                     try:
                         self.action("operator", "probe", {})
-                    except OSError:
+                    except (OSError, sqlite3.Error):
                         continue
 
             threading.Thread(target=poll, name="local-probes", daemon=True).start()
@@ -161,17 +169,31 @@ class Network:
         paused = {r[0] for r in db.execute("SELECT name FROM paused")}
         services = []
         for name, port in self.services.items():
+            check = self.checks.get(name, Check())
             rows = [
                 dict(r)
                 for r in db.execute(
-                    "SELECT at,up,ms FROM probe WHERE service=? ORDER BY id DESC LIMIT 100",
-                    (name,),
+                    """SELECT at,up,ms,result,expires FROM probe
+                       LEFT JOIN probe_detail ON sample=id WHERE service=?
+                       ORDER BY id DESC LIMIT 100""",
+                    (check.history_key(name, port),),
                 )
             ]
+            failed = next((i for i, row in enumerate(rows) if row["up"]), len(rows))
+            expires = rows[0]["expires"] if rows else None
+            alerts = []
+            if name not in paused:
+                if failed >= check.alert_after:
+                    alerts.append("1 failed check" if failed == 1 else f"{failed} consecutive failed checks")
+                if expires is not None and expires <= time.time() + check.warn_days * 86400:
+                    alerts.append("TLS certificate renewal due")
             services.append(
                 dict(
                     name=name,
                     port=port,
+                    check=check.kind,
+                    path=check.path if check.kind != "tcp" else None,
+                    alerts=alerts,
                     paused=name in paused,
                     last=rows[0] if rows else None,
                     count=len(rows),
@@ -192,25 +214,17 @@ class Network:
             ).fetchone():
                 continue
             start = time.monotonic()
-            try:
-                with socket.create_connection(
-                    ("127.0.0.1", port), timeout=0.35
-                ):
-                    up = 1
-            except OSError:
-                up = 0
-            db.execute(
+            check = self.checks.get(name, Check())
+            key = check.history_key(name, port)
+            up, result, expires = measure(port, check)
+            cursor = db.execute(
                 "INSERT INTO probe(service,at,up,ms) VALUES(?,?,?,?)",
-                (
-                    name,
-                    timestamp(),
-                    up,
-                    round((time.monotonic() - start) * 1000, 2),
-                ),
+                (key, timestamp(), int(up), round((time.monotonic() - start) * 1000, 2)),
             )
+            db.execute("INSERT INTO probe_detail VALUES(?,?,?)", (cursor.lastrowid, result, expires))
             db.execute(
                 "DELETE FROM probe WHERE service=? AND id NOT IN(SELECT id FROM probe WHERE service=? ORDER BY id DESC LIMIT 100)",
-                (name, name),
+                (key, key),
             )
 
     def action(self, actor, op, b):
@@ -238,6 +252,7 @@ class Network:
                     ],
                 }
             if op == "probe":
+                db.execute("BEGIN IMMEDIATE")
                 self.record_probes(db)
                 return {"ok": True}
             if op in ("toggle", "release"):
@@ -309,13 +324,19 @@ def probe_report():
     if args.json:
         print(json.dumps(services, indent=2))
     else:
-        print("STATE         LOOPBACK ENDPOINT     LAST CONNECT     SERVICE")
+        print("STATE         LOOPBACK ENDPOINT     CHECK TIME     SERVICE")
         for service in services:
             last = service["last"]
             state = "paused" if service["paused"] else "open" if last["up"] else "closed"
-            elapsed = "—" if service["paused"] else f"{last['ms']:.2f} ms"
+            elapsed = "-" if service["paused"] else f"{last['ms']:.2f} ms"
             endpoint = f"127.0.0.1:{service['port']}"
+            if not service["paused"] and service["check"] != "tcp":
+                state = "healthy" if last["up"] else "failed"
             print(f"{state:<13} {endpoint:<21} {elapsed:<16} {service['name']!r}")
+            if last and not service["paused"] and service["check"] != "tcp":
+                print("  " + last["result"])
+            for alert in service["alerts"]:
+                print("  Alert - " + alert)
         if not services:
             print("No configured services.")
     return int(any(not s["paused"] and not s["last"]["up"] for s in services))
