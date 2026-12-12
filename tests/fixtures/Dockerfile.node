@@ -1,5 +1,6 @@
 FROM node:24-alpine
 WORKDIR /app
-COPY node_service.js .
+ENV BIND=0.0.0.0
+COPY node_service.js client.js .
 USER 65532:65532
 CMD ["node","node_service.js"]
