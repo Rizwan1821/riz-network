@@ -27,3 +27,18 @@ A hosts-file alias works only where configured. Private DNS and MagicDNS names d
 - [Tailscale CLI](https://tailscale.com/docs/reference/tailscale-cli) and [status schema](https://github.com/tailscale/tailscale/blob/v1.106.5/ipn/ipnstate/ipnstate.go)
 - [Serve](https://tailscale.com/docs/reference/tailscale-cli/serve) and [Funnel](https://tailscale.com/docs/reference/tailscale-cli/funnel)
 - [Headscale documentation](https://headscale.net/stable/) and [node schema](https://github.com/juanfont/headscale/blob/v0.29.8/proto/headscale/v1/node.proto)
+
+## Local check history
+
+For an optional history on POSIX systems, create a dedicated directory under a trusted, private parent. Use the same operating-system account for each invocation.
+
+```sh
+mkdir -m 700 "$HOME/riz-provider-history"
+python providers.py tailscale --audit-dir "$HOME/riz-provider-history"
+python providers.py headscale --audit-dir "$HOME/riz-provider-history"
+python providers.py --history --audit-dir "$HOME/riz-provider-history"
+```
+
+Add `--inspect` to a provider command only when authorized to read its status. A requested check that cannot run, including a missing program, reports blocked. CLI discovery requires the complete subcommand and corresponding machine-readable flag. CLI support alone says nothing about permissions.
+
+Only invocations with an audit directory write an event. The local SQLite file retains the newest 200 check outcomes, with UTC time, provider, CLI availability and inspection status. Device names, addresses, credentials and error text are excluded. Reading history does not run a provider. A storage error returns code 2. A read-only check may already have run when writing fails. The file is plaintext and owner-editable. It is a troubleshooting record, unsuitable for independent proof of past network state. Logical expiry cannot guarantee secure erasure from the filesystem or prior backups. On Windows omit the audit directory.

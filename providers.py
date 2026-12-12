@@ -7,6 +7,8 @@ import os
 from pathlib import Path
 import re
 import shutil
+import sqlite3
+from provider_history import history
 import subprocess
 import sys
 import threading
@@ -134,7 +136,7 @@ def report(provider, inspect=False, devices=False):
         return standalone()
     if provider not in ("tailscale", "headscale"):
         raise ValueError("Unknown provider.")
-    result = dict(provider=provider, available=False, inspection="not requested",
+    result = dict(provider=provider, available=False, inspection="blocked" if inspect else "not requested",
                   provider_changes=False, public_exposure_changes=False)
     exe = shutil.which(provider)
     if not exe:
@@ -160,15 +162,17 @@ def report(provider, inspect=False, devices=False):
             try:
                 help_text = invoke(exe, *args, "--help")
                 expected = " ".join((provider, *args))
-                supported[feature] = expected in help_text and (
-                    "--json" in help_text if ts else "--output" in help_text and "json" in help_text)
+                # A parent command may list another subcommand with a shared prefix.
+                usage = re.search(r"(?m)^[ \t]*" + re.escape(expected) + r"(?=[ \t]|$)", help_text)
+                options = (r"(?<![\w-])--json(?![\w-])" if ts else
+                           r"(?m)(?<![\w-])--output(?![\w-]).*?(?<![\w-])json(?![\w-])")
+                supported[feature] = bool(usage and re.search(options, help_text))
             except Unavailable:
                 supported[feature] = False
         if not supported["status" if ts else "nodes"]:
             raise Unavailable("Required machine-readable status command unavailable.")
         result["available"] = True
         if inspect:
-            result["inspection"] = "blocked"
             result["observed"] = (tailscale_status if ts else headscale_status)(exe, devices)
             result["inspection"] = "read"
     except Unavailable as exc:
@@ -184,11 +188,28 @@ def main():
                         choices=["standalone", "tailscale", "headscale"])
     parser.add_argument("--inspect", action="store_true", help="Read authorized provider status")
     parser.add_argument("--devices", action="store_true", help="Include local device and route details")
+    parser.add_argument("--audit-dir", type=Path, help="Optional private POSIX history directory")
+    parser.add_argument("--history", action="store_true", help="List recorded checks without contacting a provider")
     args = parser.parse_args()
+    if args.history:
+        if not args.audit_dir or args.inspect or args.devices or args.provider != "standalone":
+            parser.error("Use --history with --audit-dir alone")
+        try:
+            print(json.dumps(history(args.audit_dir), sort_keys=True))
+            return 0
+        except (OSError, sqlite3.Error, ValueError):
+            parser.exit(2, "Cannot read private provider history.\n")
+    if args.provider == "standalone" and args.inspect:
+        parser.error("--inspect requires tailscale or headscale")
     if args.devices and not args.inspect:
         parser.error("--devices requires --inspect")
     result = report(args.provider, args.inspect, args.devices)
     result["at"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    if args.audit_dir:
+        try:
+            history(args.audit_dir, result)
+        except (OSError, sqlite3.Error, ValueError):
+            parser.exit(2, "Check finished but private audit storage failed.\n")
     print(json.dumps(result, sort_keys=True))
     return int(not result["available"] or result["inspection"] == "blocked") if args.provider != "standalone" else 0
 
