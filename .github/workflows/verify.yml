@@ -27,6 +27,9 @@ jobs:
             (cd "$RUNNER_TEMP" && sudo apt-get update -qq && apt-get download nginx && dpkg-deb -x nginx_*.deb proxy)
             echo "$RUNNER_TEMP/proxy/usr/sbin" >> "$GITHUB_PATH"
           fi
+          echo "RIZ_TEST_CHROME=$(command -v google-chrome)" >> "$GITHUB_ENV"
+          test -x "$(command -v google-chrome)"
+          (cd tests/fixtures && npm ci --ignore-scripts --no-audit && npm audit --audit-level=high && npm run build)
           docker build -t riz-python:ci -f tests/fixtures/Dockerfile.python tests/fixtures
           docker build -t riz-node:ci -f tests/fixtures/Dockerfile.node tests/fixtures
           echo "PYTHON_ID=$(docker image inspect --format '{{.Id}}' riz-python:ci)" >> "$GITHUB_ENV"

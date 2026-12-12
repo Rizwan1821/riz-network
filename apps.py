@@ -169,9 +169,24 @@ http {{
   client_header_timeout 5s;
   client_body_timeout 10s;
   keepalive_timeout 5s;
+  map $http_origin $origin_allowed {{
+    default 0;
+    "" 1;
+    "http://127.0.0.1:{port}" 1;
+  }}
+  map $http_sec_fetch_site $site_allowed {{
+    default 0;
+    "" 1;
+    none 1;
+    same-origin 1;
+  }}
   server {{
     listen 127.0.0.1:{port};
     if ($http_host != "127.0.0.1:{port}") {{ return 403; }}
+    if ($origin_allowed = 0) {{ return 403; }}
+    if ($site_allowed = 0) {{ return 403; }}
+    add_header Cross-Origin-Resource-Policy same-origin always;
+    add_header Content-Security-Policy "frame-ancestors 'none'" always;
     location / {{
       proxy_pass http://{ip}:{upstream};
       proxy_set_header Host $http_host;

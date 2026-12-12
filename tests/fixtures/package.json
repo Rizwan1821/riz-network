@@ -1,0 +1,13 @@
+{
+  "name": "riz-private-browser-fixture",
+  "private": true,
+  "scripts": {
+    "build": "esbuild client.jsx --bundle --minify --platform=browser --outfile=client.js"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "playwright-core": "1.66.0",
+    "react": "19.2.4",
+    "react-dom": "19.2.4"
+  }
+}

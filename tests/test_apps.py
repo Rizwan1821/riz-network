@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import shutil
 import socket
+import subprocess
 import tempfile
 import threading
 import unittest
@@ -131,10 +132,21 @@ class Apps(unittest.TestCase):
             second = self.cmd("restart")
             self.assertEqual(second["previous"], first["active"])
             self.assertEqual(self.cmd("rollback")["active"], first["active"])
-            for headers, expected in [({}, 204), ({"Host": "foreign.invalid"}, 403)]:
+            origin = f"http://127.0.0.1:{self.app.port}"
+            for headers, expected in [
+                ({}, 204), ({"Host": "foreign.invalid"}, 403),
+                ({"Origin": origin, "Sec-Fetch-Site": "same-origin"}, 204),
+                ({"Sec-Fetch-Site": "none"}, 204),
+                ({"Origin": "null"}, 403), ({"Origin": "https://foreign.invalid"}, 403),
+                ({"Origin": origin + "0"}, 403), ({"Sec-Fetch-Site": "cross-site"}, 403),
+                ({"Sec-Fetch-Site": "same-site"}, 403),
+            ]:
                 conn = HTTPConnection("127.0.0.1", self.app.port, timeout=3)
                 conn.request("HEAD", "/health?private=value", headers=headers)
-                self.assertEqual(conn.getresponse().status, expected)
+                response = conn.getresponse()
+                self.assertEqual(response.status, expected, headers)
+                self.assertEqual(response.getheader("Cross-Origin-Resource-Policy"), "same-origin")
+                self.assertIn("frame-ancestors 'none'", response.getheader("Content-Security-Policy"))
                 conn.close()
             self.cmd("stop")
             self.assertTrue(any(r.get("status") == 204 for r in self.cmd("logs")))
@@ -172,6 +184,8 @@ class Apps(unittest.TestCase):
             net = json.loads(apps.engine("network", "inspect", self.app.active.network))[0]
             self.assertTrue(net["Internal"])
             self.assertEqual(list(net["Containers"]), [cid])
+        subprocess.run(["node", "tests/fixtures/browser.mjs", str(self.app.port)],
+                       check=True, timeout=30)
         self.write(image=os.environ["NODE_ID"], environment={"APP_KIND": "unhealthy"})
         self.assertRaises(apps.Failure, self.cmd, "deploy")
         check_response("node")
