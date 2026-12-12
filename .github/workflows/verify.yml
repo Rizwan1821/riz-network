@@ -19,7 +19,7 @@ jobs:
           python-version: '3.12'
       - run: python -m pip install --disable-pip-version-check -r requirements.lock coverage==7.18.0
       - run: python -m coverage run --branch -m unittest discover -s tests -v
-      - run: python -m coverage report --include="run.py,health.py,host.py,localapp.py,backup.py,scheduled.py" --fail-under=80
+      - run: python -m coverage report --include="run.py,health.py,host.py,resolve.py,localapp.py,backup.py,scheduled.py" --fail-under=80
       - run: node --check web/app.js
       - run: node --check web/client.js
   security:
@@ -35,7 +35,7 @@ jobs:
           python-version: '3.12'
       - run: python -m pip install pip-audit==2.10.1 bandit==1.9.4
       - run: pip-audit -r requirements.lock --no-deps --disable-pip
-      - run: bandit -lll run.py health.py host.py localapp.py backup.py scheduled.py
+      - run: bandit -lll run.py health.py host.py resolve.py localapp.py backup.py scheduled.py
       - name: Check repository history for secrets
         working-directory: ${{ runner.temp }}
         run: |

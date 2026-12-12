@@ -33,6 +33,12 @@ All connections go to 127.0.0.1. HTTPS requires a certificate valid for localhos
 
 The last 100 samples per check determine failure streaks. Alerts appear in the command output and when the dashboard loads or refreshes. There is no external delivery. Pausing preserves history and suppresses alerts. See [deployment](docs/deployment.md) for limits and upgrade steps.
 
+## Check a local name
+
+Run `python resolve.py localhost --expect 127.0.0.1 --expect ::1` if you expect both IPv4 and IPv6 loopback. Omit the second address on IPv4-only hosts. The JSON result lists missing and unexpected addresses. Exit status is 0 for an exact match, 1 for a mismatch, resolution failure or three-second timeout, and 2 for invalid arguments.
+
+Use only names you administer. This explicit terminal command uses the OS resolver, which may consult a hosts file, configured DNS servers or a private network. It never connects to returned addresses or changes the service inventory. The result describes this host's view. Local aliases such as portfolio.riz do not register a public domain or prove global reachability.
+
 ## Host a static build locally
 
 Use a dedicated directory containing only reviewed public assets. Add a UTF-8 file named `site.json` there listing the files to serve, for example `["index.html","app.css","app.js"]`. Use external scripts and stylesheets. Run the host separately from the private management console.
