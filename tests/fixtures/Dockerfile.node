@@ -1,0 +1,5 @@
+FROM node:24-alpine
+WORKDIR /app
+COPY node_service.js .
+USER 65532:65532
+CMD ["node","node_service.js"]

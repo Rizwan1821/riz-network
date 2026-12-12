@@ -39,6 +39,10 @@ Run `python resolve.py localhost --expect 127.0.0.1 --expect ::1` if you expect 
 
 Use only names you administer. This explicit terminal command uses the OS resolver, which may consult a hosts file, configured DNS servers or a private network. It never connects to returned addresses or changes the service inventory. The result describes this host's view. Local aliases such as portfolio.riz do not register a public domain or prove global reachability.
 
+## Host a private application
+
+[Run a reviewed application image](docs/private-apps.md) with a loopback Nginx proxy, per-release Docker isolation, health checks, bounded logs and rollback. The Linux supervisor runs separately from the web console.
+
 ## Host a static build locally
 
 Use a dedicated directory containing only reviewed public assets. Add a UTF-8 file named `site.json` there listing the files to serve, for example `["index.html","app.css","app.js"]`. Use external scripts and stylesheets. Run the host separately from the private management console.
