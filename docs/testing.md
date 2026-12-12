@@ -15,3 +15,17 @@ The desktop and mobile screenshots in this repository were captured from the run
 ## Further validation
 
 Test scheduled restores against an actual home-lab retention policy and an independent destination disk. No independent user pilot, security audit or production deployment is claimed.
+
+Run the five-module branch coverage gate with the same runtime lock as CI.
+
+```sh
+python -m pip install coverage==7.18.0
+python -m coverage run --branch -m unittest discover -s tests -v
+python -m coverage report --include="run.py,health.py,localapp.py,backup.py,scheduled.py" --fail-under=80
+```
+
+The HTTP fixture serves real loopback responses, including redirects and service failures. The TLS test creates an ephemeral certificate, rejects it under normal trust and accepts it under a test-only trust context. No trust settings are installed on the host. Other tests cover stale TCP records, transaction rollback, bounded retention, operator requests and verified scheduled snapshots. The coverage report counts in-process Python execution. It excludes JavaScript and child-process-only execution. Security checks use the locked runtime list, high-severity Bandit findings and a redacted history scan.
+
+## Local readiness benchmark
+
+Run `python scripts/benchmark_health.py` with the normal dependencies. One Debian 13 x86-64 run on AMD EPYC 9V74 with Python 3.12.16 sampled 24 routes on one temporary loopback HTTP server in each of 20 batches. All 480 responses were HTTP 204. The median batch took 6.682 ms, the slowest took 28.490 ms and the final SQLite database occupied 94,208 bytes. The timer includes the connection, response check and SQLite commit for each batch. It excludes server setup and reading the final report. This synthetic result does not estimate WAN latency, stalled checks, TLS cost or sustained host load.
