@@ -16,12 +16,12 @@ The desktop and mobile screenshots in this repository were captured from the run
 
 Test scheduled restores against an actual home-lab retention policy and an independent destination disk. No independent user pilot, security audit or production deployment is claimed.
 
-Run the seven-module branch coverage gate with the same runtime lock as CI.
+Run the eight-module branch coverage gate with the same runtime lock as CI.
 
 ```sh
 python -m pip install coverage==7.18.0
 python -m coverage run --branch -m unittest discover -s tests -v
-python -m coverage report --include="run.py,health.py,host.py,resolve.py,localapp.py,backup.py,scheduled.py" --fail-under=80
+python -m coverage report --include="run.py,health.py,host.py,providers.py,resolve.py,localapp.py,backup.py,scheduled.py" --fail-under=80
 ```
 
 The HTTP fixture serves real loopback responses, including redirects and service failures. The TLS test creates an ephemeral certificate, rejects it under normal trust and accepts it under a test-only trust context. No trust settings are installed on the host. Other tests cover stale TCP records, transaction rollback, bounded retention, operator requests and verified scheduled snapshots. The coverage report counts in-process Python execution. It excludes JavaScript and child-process-only execution. Security checks use the locked runtime list, high-severity Bandit findings and a redacted history scan.
