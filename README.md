@@ -64,3 +64,7 @@ python run.py --demo --port 8784
 Use the operator URL printed at startup. Expand a service to inspect timestamps, check results and durations. The strip shows up to 20 recent samples and the retained percentage covers at most 100 samples. A successful TCP connect proves a listener accepted the connection. Application health and uptime between samples require separate checks.
 
 Demo recovery writes a synthetic file. Create a snapshot, verify it and restore a copy. For a personal source, keep the passphrase file outside that source. For scheduled backup and restore procedures, see [deployment](docs/deployment.md). See also [tests](docs/testing.md) and [security boundaries](SECURITY.md).
+
+## Optional network providers
+
+`python providers.py` reports standalone prerequisites without contacting a provider. Use `python providers.py tailscale` or `python providers.py headscale` to check a trusted CLI installation. Add `--inspect` only for a network you administer. Add `--devices` only in a private terminal to view device and route details. [Provider support and limits](docs/providers.md)

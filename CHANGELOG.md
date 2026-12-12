@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+Added provider-specific, read-only CLI discovery and opt-in status inspection. No network changes are enabled.
+
 Added a Linux terminal supervisor for prebuilt application images, health-gated proxy cutover, bounded runtime logs and one running fallback. Docker and Nginx are optional host requirements for this mode. AI-assisted implementation.
 
 Added an opt-in terminal check for an expected set of addresses using the local resolver.
